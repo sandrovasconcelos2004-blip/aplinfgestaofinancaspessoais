@@ -6,7 +6,6 @@ e gestão de carteiras e transações e grupos.
 """
 
 
-import json
 import os
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from datetime import date, datetime, time, timedelta
@@ -14,7 +13,7 @@ from urllib import error as urllib_error
 from urllib import request as urllib_request
 import pymysql
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -1489,13 +1488,65 @@ def relatorios():
     )
 
 
+def _gerar_xml_transacoes_do_utilizador(id_utilizador, data_inicio, data_fim):
+    """Recolhe os dados do utilizador e gera o XML ``<Transacoes>`` validado pelo XSD.
+
+    O mesmo documento XML é usado quer na exportação direta pelo utilizador quer no
+    envio para o serviço externo de avaliação financeira. Devolve ``None`` se o
+    utilizador não existir na base de dados.
+    """
+    inicio_periodo = datetime.combine(data_inicio, time())
+    fim_periodo_exclusivo = datetime.combine(data_fim + timedelta(days=1), time())
+
+    ligacao = obter_ligacao()
+    try:
+        with ligacao.cursor() as cursor:
+            aplicar_transacoes_agendadas(cursor, id_utilizador)
+            ligacao.commit()
+
+            cursor.execute(
+                "SELECT Nome, Apelido FROM Utilizadores WHERE ID_Utilizador = %s",
+                (id_utilizador,),
+            )
+            utilizador = cursor.fetchone()
+            if utilizador is None:
+                return None
+
+            cursor.execute(
+                "SELECT COALESCE(SUM(Valor), 0) AS Saldo_Total FROM Carteiras "
+                "WHERE ID_Utilizador = %s",
+                (id_utilizador,),
+            )
+            saldo_total = cursor.fetchone()["Saldo_Total"]
+
+            cursor.execute(
+                "SELECT t.Transacao, t.Tipo, c.Categoria, t.Valor, t.Data "
+                "FROM Transacoes t "
+                "JOIN Carteiras w ON w.ID_Carteira = t.ID_Carteira "
+                "JOIN Categorias c ON c.ID_Categoria = t.ID_Categoria "
+                "WHERE w.ID_Utilizador = %s AND t.Data >= %s AND t.Data < %s "
+                "ORDER BY t.Data ASC, t.ID_Transacao ASC",
+                (id_utilizador, inicio_periodo, fim_periodo_exclusivo),
+            )
+            transacoes = cursor.fetchall()
+    finally:
+        ligacao.close()
+
+    return gerar_xml_transacoes(
+        utilizador=utilizador,
+        saldo_total=saldo_total,
+        transacoes=transacoes,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+
+
 @app.route("/relatorios/exportar", methods=["POST"])
 def exportar_transacoes_xml():
     """Exporta em XML (validado pelo XSD) as transações pessoais do utilizador autenticado.
 
-    Recebe as datas de início e fim escolhidas pelo utilizador, recolhe apenas
-    os dados pertencentes à sessão atual, gera o XML validado contra o esquema
-    XSD e devolve-o para transferência.
+    Recebe as datas de início e fim escolhidas pelo utilizador, gera o XML
+    ``<Transacoes>`` validado contra o esquema XSD e devolve-o para transferência.
     """
     if "id_utilizador" not in session:
         return redirect(url_for("login"))
@@ -1515,75 +1566,16 @@ def exportar_transacoes_xml():
         flash("A data de fim tem de ser igual ou posterior à data de início.", "erro")
         return redirect(url_for("relatorios"))
 
-    # Limite superior exclusivo: inclui todo o dia da data de fim (até às 23:59:59)
-    inicio_periodo = datetime.combine(data_inicio, time())
-    fim_periodo_exclusivo = datetime.combine(data_fim + timedelta(days=1), time())
-
-    ligacao = obter_ligacao()
     try:
-        with ligacao.cursor() as cursor:
-            # Garantir que transações agendadas até hoje já estão atualizadas
-            aplicar_transacoes_agendadas(cursor, id_utilizador)
-            ligacao.commit()
-
-            # 1. Dados públicos do utilizador autenticado (sem Password)
-            cursor.execute(
-                "SELECT ID_Utilizador, Nome, Apelido, Email "
-                "FROM Utilizadores WHERE ID_Utilizador = %s",
-                (id_utilizador,),
-            )
-            utilizador = cursor.fetchone()
-            if utilizador is None:
-                session.clear()
-                return redirect(url_for("login"))
-
-            # 2. Carteiras pertencentes ao utilizador
-            cursor.execute(
-                "SELECT ID_Carteira, Carteira, Valor FROM Carteiras "
-                "WHERE ID_Utilizador = %s ORDER BY Carteira",
-                (id_utilizador,),
-            )
-            carteiras = cursor.fetchall()
-
-            # 3. Transações pessoais do utilizador no intervalo escolhido
-            cursor.execute(
-                "SELECT t.ID_Transacao, t.Transacao, t.Tipo, t.Valor, "
-                "t.Data, t.Aplicada, t.ID_Carteira, t.ID_Categoria "
-                "FROM Transacoes t "
-                "JOIN Carteiras w ON w.ID_Carteira = t.ID_Carteira "
-                "WHERE w.ID_Utilizador = %s AND t.Data >= %s AND t.Data < %s "
-                "ORDER BY t.Data ASC, t.ID_Transacao ASC",
-                (id_utilizador, inicio_periodo, fim_periodo_exclusivo),
-            )
-            transacoes = cursor.fetchall()
-
-            # 4. Categorias referenciadas pelas transações exportadas
-            cursor.execute(
-                "SELECT DISTINCT c.ID_Categoria, c.Categoria "
-                "FROM Categorias c "
-                "JOIN Transacoes t ON t.ID_Categoria = c.ID_Categoria "
-                "JOIN Carteiras w ON w.ID_Carteira = t.ID_Carteira "
-                "WHERE w.ID_Utilizador = %s AND t.Data >= %s AND t.Data < %s "
-                "ORDER BY c.Categoria, c.ID_Categoria",
-                (id_utilizador, inicio_periodo, fim_periodo_exclusivo),
-            )
-            categorias = cursor.fetchall()
-    finally:
-        ligacao.close()
-
-    try:
-        conteudo_xml = gerar_xml_transacoes(
-            utilizador=utilizador,
-            carteiras=carteiras,
-            categorias=categorias,
-            transacoes=transacoes,
-            data_inicio=data_inicio,
-            data_fim=data_fim,
-        )
+        conteudo_xml = _gerar_xml_transacoes_do_utilizador(id_utilizador, data_inicio, data_fim)
     except ErroValidacaoXML:
         app.logger.exception("O XML gerado para exportação falhou a validação XSD.")
         flash("Não foi possível validar os dados exportados segundo o esquema XML.", "erro")
         return redirect(url_for("relatorios"))
+
+    if conteudo_xml is None:
+        session.clear()
+        return redirect(url_for("login"))
 
     nome_ficheiro = f"transacoes_{data_inicio.isoformat()}_a_{data_fim.isoformat()}.xml"
     return Response(
@@ -1593,127 +1585,16 @@ def exportar_transacoes_xml():
     )
 
 
-@app.route("/api/v1/transacoes", methods=["GET"])
-def api_transacoes_json():
-    """Endpoint REST (JSON) para interoperabilidade com o serviço externo de score.
-
-    Exige autenticação via header ``X-API-Key`` (definida em ``API_KEY_INTEROP``)
-    e parâmetros de query ``id_utilizador``, ``data_inicio`` e ``data_fim`` (YYYY-MM-DD).
-    """
-    chave_recebida = request.headers.get("X-API-Key", "")
-    if not API_KEY_INTEROP or chave_recebida != API_KEY_INTEROP:
-        return jsonify({"erro": "Chave de API inválida ou em falta."}), 401
-
-    id_utilizador = request.args.get("id_utilizador", type=int)
-    data_inicio_texto = request.args.get("data_inicio", "").strip()
-    data_fim_texto = request.args.get("data_fim", "").strip()
-
-    if not id_utilizador or id_utilizador <= 0:
-        return jsonify({"erro": "Parâmetro 'id_utilizador' inválido ou em falta."}), 400
-
-    try:
-        data_inicio = datetime.strptime(data_inicio_texto, "%Y-%m-%d").date()
-        data_fim = datetime.strptime(data_fim_texto, "%Y-%m-%d").date()
-    except ValueError:
-        return jsonify({"erro": "Datas inválidas. Utilize o formato YYYY-MM-DD."}), 400
-
-    if data_fim < data_inicio:
-        return jsonify({"erro": "'data_fim' tem de ser igual ou posterior a 'data_inicio'."}), 400
-
-    inicio_periodo = datetime.combine(data_inicio, time())
-    fim_periodo_exclusivo = datetime.combine(data_fim + timedelta(days=1), time())
-
-    ligacao = obter_ligacao()
-    try:
-        with ligacao.cursor() as cursor:
-            aplicar_transacoes_agendadas(cursor, id_utilizador)
-            ligacao.commit()
-
-            cursor.execute(
-                "SELECT ID_Utilizador, Nome, Apelido, Email "
-                "FROM Utilizadores WHERE ID_Utilizador = %s",
-                (id_utilizador,),
-            )
-            utilizador = cursor.fetchone()
-            if utilizador is None:
-                return jsonify({"erro": "Utilizador não encontrado."}), 404
-
-            cursor.execute(
-                "SELECT ID_Carteira, Carteira, Valor FROM Carteiras "
-                "WHERE ID_Utilizador = %s ORDER BY Carteira",
-                (id_utilizador,),
-            )
-            carteiras = cursor.fetchall()
-
-            cursor.execute(
-                "SELECT t.ID_Transacao, t.Transacao, t.Tipo, t.Valor, "
-                "t.Data, t.Aplicada, w.Carteira, c.Categoria "
-                "FROM Transacoes t "
-                "JOIN Carteiras w ON w.ID_Carteira = t.ID_Carteira "
-                "JOIN Categorias c ON c.ID_Categoria = t.ID_Categoria "
-                "WHERE w.ID_Utilizador = %s AND t.Data >= %s AND t.Data < %s "
-                "ORDER BY t.Data ASC, t.ID_Transacao ASC",
-                (id_utilizador, inicio_periodo, fim_periodo_exclusivo),
-            )
-            transacoes = cursor.fetchall()
-    finally:
-        ligacao.close()
-
-    return jsonify(
-        {
-            "periodo": {
-                "data_inicio": data_inicio.isoformat(),
-                "data_fim": data_fim.isoformat(),
-            },
-            "utilizador": {
-                "id": utilizador["ID_Utilizador"],
-                "nome": utilizador["Nome"].strip(),
-                "apelido": utilizador["Apelido"].strip(),
-                "email": utilizador["Email"].strip(),
-            },
-            "carteiras": [
-                {
-                    "id": c["ID_Carteira"],
-                    "nome": c["Carteira"].strip(),
-                    "saldo": f"{Decimal(c['Valor']).quantize(Decimal('0.01')):.2f}",
-                }
-                for c in carteiras
-            ],
-            "transacoes": [
-                {
-                    "id": t["ID_Transacao"],
-                    "descricao": t["Transacao"].strip(),
-                    "tipo": t["Tipo"],
-                    "valor": f"{Decimal(t['Valor']).quantize(Decimal('0.01')):.2f}",
-                    "data": t["Data"].replace(microsecond=0).isoformat(),
-                    "aplicada": bool(t["Aplicada"]),
-                    "carteira": t["Carteira"].strip(),
-                    "categoria": t["Categoria"].strip(),
-                }
-                for t in transacoes
-            ],
-        }
-    ), 200
-
-
-def _pedir_xml_avaliacao_externa(id_utilizador, data_inicio, data_fim):
-    """Solicita ao serviço externo o XML de avaliação de saúde financeira."""
+def _pedir_xml_avaliacao_externa(xml_transacoes):
+    """Envia o XML ``<Transacoes>`` ao serviço externo e recebe o XML ``<AvaliacaoFinanceira>``."""
     if not API_KEY_INTEROP:
         raise RuntimeError("A chave API_KEY_INTEROP não está configurada no ambiente.")
 
-    corpo = json.dumps(
-        {
-            "id_utilizador": id_utilizador,
-            "data_inicio": data_inicio.isoformat(),
-            "data_fim": data_fim.isoformat(),
-        }
-    ).encode("utf-8")
-
     pedido = urllib_request.Request(
         SCORE_SERVICE_URL,
-        data=corpo,
+        data=xml_transacoes,
         headers={
-            "Content-Type": "application/json; charset=utf-8",
+            "Content-Type": "application/xml; charset=utf-8",
             "X-API-Key": API_KEY_INTEROP,
             "Accept": "application/xml",
         },
@@ -1725,7 +1606,7 @@ def _pedir_xml_avaliacao_externa(id_utilizador, data_inicio, data_fim):
 
 @app.route("/relatorios/avaliacao", methods=["POST"])
 def avaliar_saude_financeira():
-    """Solicita a avaliação ao serviço externo, valida o XML (XSD) e transforma em HTML (XSLT)."""
+    """Envia o XML de transações ao serviço externo, valida o XML recebido (XSD) e transforma em HTML (XSLT)."""
     if "id_utilizador" not in session:
         return redirect(url_for("login"))
 
@@ -1745,7 +1626,18 @@ def avaliar_saude_financeira():
         return redirect(url_for("relatorios"))
 
     try:
-        xml_bytes = _pedir_xml_avaliacao_externa(id_utilizador, data_inicio, data_fim)
+        xml_transacoes = _gerar_xml_transacoes_do_utilizador(id_utilizador, data_inicio, data_fim)
+    except ErroValidacaoXML:
+        app.logger.exception("O XML de transações falhou a validação XSD antes do envio.")
+        flash("Não foi possível validar os dados das transações segundo o esquema XML.", "erro")
+        return redirect(url_for("relatorios"))
+
+    if xml_transacoes is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    try:
+        xml_bytes = _pedir_xml_avaliacao_externa(xml_transacoes)
     except (urllib_error.URLError, TimeoutError):
         app.logger.exception("Falha na comunicação com o serviço externo de score.")
         flash(
@@ -1799,7 +1691,11 @@ def descarregar_avaliacao_xml():
         return redirect(url_for("relatorios"))
 
     try:
-        xml_bytes = _pedir_xml_avaliacao_externa(id_utilizador, data_inicio, data_fim)
+        xml_transacoes = _gerar_xml_transacoes_do_utilizador(id_utilizador, data_inicio, data_fim)
+        if xml_transacoes is None:
+            session.clear()
+            return redirect(url_for("login"))
+        xml_bytes = _pedir_xml_avaliacao_externa(xml_transacoes)
         validar_xml_avaliacao(xml_bytes)
     except (urllib_error.URLError, TimeoutError, RuntimeError, ErroValidacaoXML):
         app.logger.exception("Não foi possível obter/validar o XML de avaliação.")

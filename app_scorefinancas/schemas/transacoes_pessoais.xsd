@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+    <xs:element name="Transacoes">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="Utilizador" type="xs:string"/>
+                <xs:element name="DataInicio" type="xs:date"/>
+                <xs:element name="DataFim" type="xs:date"/>
+                <xs:element name="SaldoTotal" type="xs:decimal"/>
+                <xs:element name="Transacao" minOccurs="0" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Descricao" type="xs:string"/>
+                            <xs:element name="Tipo">
+                                <xs:simpleType>
+                                    <xs:restriction base="xs:string">
+                                        <xs:enumeration value="receita"/>
+                                        <xs:enumeration value="despesa"/>
+                                    </xs:restriction>
+                                </xs:simpleType>
+                            </xs:element>
+                            <xs:element name="Categoria">
+                                <xs:simpleType>
+                                    <xs:restriction base="xs:string">
+                                        <xs:enumeration value="Saldo Inicial"/>
+                                        <xs:enumeration value="Alimentação"/>
+                                        <xs:enumeration value="Casa"/>
+                                        <xs:enumeration value="Lazer"/>
+                                        <xs:enumeration value="Salário"/>
+                                        <xs:enumeration value="Saúde"/>
+                                        <xs:enumeration value="Transportes"/>
+                                        <xs:enumeration value="Outros"/>
+                                    </xs:restriction>
+                                </xs:simpleType>
+                            </xs:element>
+                            <xs:element name="Valor">
+                                <xs:simpleType>
+                                    <xs:restriction base="xs:decimal">
+                                        <xs:minExclusive value="0"/>
+                                    </xs:restriction>
+                                </xs:simpleType>
+                            </xs:element>
+                            <xs:element name="Data" type="xs:date"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+</xs:schema>

@@ -1,0 +1,315 @@
+openapi: 3.0.3
+info:
+  title: app_scorefinancas — Web Service de Avaliação Financeira (XML)
+  version: 2.0.0
+  description: |
+    Especificação OpenAPI 3.0.3 do Web Service externo de cálculo de Score Financeiro
+    (**app_scorefinancas**, porta `5001`).
+
+    Qualquer aplicação financeira pode enviar diretamente um documento XML `<Transacoes>`
+    (conforme `/schemas/transacoes_pessoais.xsd`) para `POST /api/v1/avaliar` e receber
+    `<AvaliacaoFinanceira>` validado contra `/schemas/avaliacao_financeira.xsd`.
+
+servers:
+  - url: /
+    description: Servidor atual (usado automaticamente pelo Swagger UI)
+  - url: http://127.0.0.1:5001
+    description: Servidor local de desenvolvimento (app_scorefinancas)
+
+paths:
+  /health:
+    get:
+      summary: Verificar estado do serviço
+      operationId: verificarEstadoServico
+      responses:
+        '200':
+          description: Serviço operacional.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/EstadoServico'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Estado servico="app_scorefinancas">ok</Estado>
+
+  /openapi.yaml:
+    get:
+      summary: Obter especificação OpenAPI (YAML)
+      description: Devolve este documento OpenAPI 3.0.3 para descoberta automática por clientes e ferramentas (Swagger UI, Postman, geradores de código).
+      operationId: obterOpenApiYaml
+      responses:
+        '200':
+          description: Especificação OpenAPI em formato YAML.
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /schemas/{ficheiro}:
+    get:
+      summary: Descarregar esquema XSD de contrato
+      description: Disponibiliza publicamente os esquemas XSD de entrada e saída para validação em qualquer aplicação cliente.
+      operationId: obterEsquemaXsd
+      parameters:
+        - name: ficheiro
+          in: path
+          required: true
+          description: Nome do ficheiro XSD pretendido.
+          schema:
+            type: string
+            enum:
+              - transacoes_pessoais.xsd
+              - avaliacao_financeira.xsd
+      responses:
+        '200':
+          description: Documento XSD em XML.
+          content:
+            application/xml:
+              schema:
+                type: string
+        '404':
+          description: Esquema XSD não encontrado.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Erro>
+                  <Mensagem>Esquema XSD não encontrado.</Mensagem>
+                </Erro>
+
+  /api/v1/avaliar:
+    post:
+      summary: Calcular score financeiro a partir do XML de transações
+      description: |
+        Recebe `<Transacoes>` em XML, valida contra `transacoes_pessoais.xsd`,
+        calcula o score (0–100, Rating A–E) e devolve `<AvaliacaoFinanceira>`
+        validado contra `avaliacao_financeira.xsd`.
+      operationId: avaliarSaudeFinanceira
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        description: Documento XML `<Transacoes>` (conforme `schemas/transacoes_pessoais.xsd`).
+        content:
+          application/xml:
+            schema:
+              $ref: '#/components/schemas/Transacoes'
+            example: |
+              <?xml version="1.0" encoding="UTF-8"?>
+              <Transacoes>
+                <Utilizador>Sandro Vasconcelos</Utilizador>
+                <DataInicio>2026-01-01</DataInicio>
+                <DataFim>2026-03-31</DataFim>
+                <SaldoTotal>5400.00</SaldoTotal>
+                <Transacao>
+                  <Descricao>Salário</Descricao>
+                  <Tipo>receita</Tipo>
+                  <Categoria>Salário</Categoria>
+                  <Valor>1500.00</Valor>
+                  <Data>2026-01-25</Data>
+                </Transacao>
+                <Transacao>
+                  <Descricao>Supermercado</Descricao>
+                  <Tipo>despesa</Tipo>
+                  <Categoria>Alimentação</Categoria>
+                  <Valor>450.00</Valor>
+                  <Data>2026-02-12</Data>
+                </Transacao>
+              </Transacoes>
+      responses:
+        '200':
+          description: Avaliação financeira validada contra `avaliacao_financeira.xsd`.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/AvaliacaoFinanceira'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <AvaliacaoFinanceira>
+                  <Utilizador>Sandro Vasconcelos</Utilizador>
+                  <DataInicio>2026-01-01</DataInicio>
+                  <DataFim>2026-03-31</DataFim>
+                  <TotalReceitas>1500.00</TotalReceitas>
+                  <TotalDespesas>450.00</TotalDespesas>
+                  <SaldoTotal>5400.00</SaldoTotal>
+                  <TaxaPoupanca>70.0</TaxaPoupanca>
+                  <Score>100</Score>
+                  <Rating>A</Rating>
+                  <Classificacao>Excelente</Classificacao>
+                  <Recomendacao>Excelente gestão financeira! Boa capacidade de poupança, reserva sólida e despesas equilibradas.</Recomendacao>
+                </AvaliacaoFinanceira>
+        '400':
+          description: XML de entrada inválido segundo `transacoes_pessoais.xsd`.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Erro>
+                  <Mensagem>XML de entrada inválido.</Mensagem>
+                </Erro>
+        '401':
+          description: Header `X-API-Key` ausente ou inválido.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Erro>
+                  <Mensagem>Chave de API inválida ou em falta.</Mensagem>
+                </Erro>
+        '500':
+          description: Erro interno ao validar o XML de avaliação gerado.
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example: |
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Erro>
+                  <Mensagem>Falha interna ao validar o XML de avaliação.</Mensagem>
+                </Erro>
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Chave partilhada entre o cliente e a app_scorefinancas (`API_KEY_INTEROP`).
+
+  schemas:
+    EstadoServico:
+      type: object
+      xml:
+        name: Estado
+      properties:
+        servico:
+          type: string
+          xml:
+            attribute: true
+
+    Erro:
+      type: object
+      required:
+        - Mensagem
+      xml:
+        name: Erro
+      properties:
+        Mensagem:
+          type: string
+
+    Transacao:
+      type: object
+      required:
+        - Descricao
+        - Tipo
+        - Categoria
+        - Valor
+        - Data
+      xml:
+        name: Transacao
+      properties:
+        Descricao:
+          type: string
+        Tipo:
+          type: string
+          enum:
+            - receita
+            - despesa
+        Categoria:
+          type: string
+          enum:
+            - Saldo Inicial
+            - Alimentação
+            - Casa
+            - Lazer
+            - Salário
+            - Saúde
+            - Transportes
+            - Outros
+        Valor:
+          type: number
+          exclusiveMinimum: 0
+        Data:
+          type: string
+          format: date
+
+    Transacoes:
+      type: object
+      required:
+        - Utilizador
+        - DataInicio
+        - DataFim
+        - SaldoTotal
+      xml:
+        name: Transacoes
+      properties:
+        Utilizador:
+          type: string
+        DataInicio:
+          type: string
+          format: date
+        DataFim:
+          type: string
+          format: date
+        SaldoTotal:
+          type: number
+        Transacao:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transacao'
+
+    AvaliacaoFinanceira:
+      type: object
+      required:
+        - Utilizador
+        - DataInicio
+        - DataFim
+        - TotalReceitas
+        - TotalDespesas
+        - SaldoTotal
+        - TaxaPoupanca
+        - Score
+        - Rating
+        - Classificacao
+        - Recomendacao
+      xml:
+        name: AvaliacaoFinanceira
+      properties:
+        Utilizador:
+          type: string
+        DataInicio:
+          type: string
+          format: date
+        DataFim:
+          type: string
+          format: date
+        TotalReceitas:
+          type: number
+        TotalDespesas:
+          type: number
+        SaldoTotal:
+          type: number
+        TaxaPoupanca:
+          type: number
+        Score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        Rating:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+            - E
+        Classificacao:
+          type: string
+        Recomendacao:
+          type: string
