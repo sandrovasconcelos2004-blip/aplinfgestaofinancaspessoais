@@ -42,8 +42,8 @@ app.secret_key = os.environ["SECRET_KEY"]
 API_KEY_INTEROP = os.environ.get("API_KEY_INTEROP", "")
 SCORE_SERVICE_URL = os.environ.get(
     "SCORE_SERVICE_URL",
-    "http://127.0.0.1:5001/api/v1/avaliar",
-)
+    "http://127.0.0.1:5001",
+).rstrip("/")
 
 VALIDADE_TOKEN = 3600  # segundos
 serializador = URLSafeTimedSerializer(app.secret_key, salt="recuperar-password")
@@ -1590,8 +1590,9 @@ def _pedir_xml_avaliacao_externa(xml_transacoes):
     if not API_KEY_INTEROP:
         raise RuntimeError("A chave API_KEY_INTEROP não está configurada no ambiente.")
 
+    url = f"{SCORE_SERVICE_URL}/api/v1/avaliar"
     pedido = urllib_request.Request(
-        SCORE_SERVICE_URL,
+        url,
         data=xml_transacoes,
         headers={
             "Content-Type": "application/xml; charset=utf-8",
