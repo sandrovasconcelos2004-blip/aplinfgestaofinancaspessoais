@@ -1,9 +1,9 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: app_scorefinancas — Web Service de Avaliação Financeira (XML)
   version: 2.0.0
   description: |
-    Especificação OpenAPI 3.0.3 do Web Service externo de cálculo de Score Financeiro
+    Especificação OpenAPI 3.1.0 do Web Service externo de cálculo de Score Financeiro
     (**app_scorefinancas**, porta `5001`).
 
     Qualquer aplicação financeira pode enviar diretamente um documento XML `<Transacoes>`
@@ -35,7 +35,7 @@ paths:
   /openapi.yaml:
     get:
       summary: Obter especificação OpenAPI (YAML)
-      description: Devolve este documento OpenAPI 3.0.3 para descoberta automática por clientes e ferramentas (Swagger UI, Postman, geradores de código).
+      description: Devolve este documento OpenAPI 3.1.0 para descoberta automática por clientes e ferramentas (Swagger UI, Postman, geradores de código).
       operationId: obterOpenApiYaml
       responses:
         '200':

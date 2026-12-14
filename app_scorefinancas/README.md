@@ -1,10 +1,10 @@
 # App Score Finanças (`app_scorefinancas`)
 
-Serviço externo **stateless** (sem interface própria de gestão) responsável por calcular o **Score de Saúde Financeira** a partir de um documento XML `<Transacoes>`, pronto a ser descoberto e consumido por qualquer aplicação financeira através de **OpenAPI 3.0** + **XSD**.
+Serviço externo **stateless** (sem interface própria de gestão) responsável por calcular o **Score de Saúde Financeira** a partir de um documento XML `<Transacoes>`, pronto a ser descoberto e consumido por qualquer aplicação financeira através de **OpenAPI 3.1** + **XSD**.
 
 ## Endpoints disponíveis (porta `5001`)
 - `GET /docs` — Documentação interativa **Swagger UI** (gerada a partir do `openapi.yaml`, com botão *Try it out*).
-- `GET /openapi.yaml` — Especificação **OpenAPI 3.0.3** para importação em qualquer cliente (Postman, Insomnia, geradores de código).
+- `GET /openapi.yaml` — Especificação **OpenAPI 3.1.0** para importação em qualquer cliente (Postman, Insomnia, geradores de código).
 - `GET /schemas/transacoes_pessoais.xsd` — Contrato XSD de entrada (`<Transacoes>`).
 - `GET /schemas/avaliacao_financeira.xsd` — Contrato XSD de saída (`<AvaliacaoFinanceira>`).
 - `GET /health` — Verificação de estado em XML.

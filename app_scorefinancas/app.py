@@ -82,7 +82,7 @@ def swagger_ui():
 
 @app.route("/openapi.yaml", methods=["GET"])
 def openapi_yaml():
-    """Disponibiliza publicamente a especificação OpenAPI 3.0.3 do serviço."""
+    """Disponibiliza publicamente a especificação OpenAPI 3.1.0 do serviço."""
     with open(CAMINHO_OPENAPI, "rb") as ficheiro:
         return Response(
             ficheiro.read(),
