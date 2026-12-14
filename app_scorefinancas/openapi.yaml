@@ -1,20 +1,20 @@
 openapi: 3.1.0
 info:
-  title: app_scorefinancas — Web Service de Avaliação Financeira (XML)
+  title: app_scorefinancas — Web Service de Avaliação Financeira
   version: 2.0.0
   description: |
-    Especificação OpenAPI 3.1.0 do Web Service externo de cálculo de Score Financeiro
-    (**app_scorefinancas**, porta `5001`).
-
-    Qualquer aplicação financeira pode enviar diretamente um documento XML `<Transacoes>`
-    (conforme `/schemas/transacoes_pessoais.xsd`) para `POST /api/v1/avaliar` e receber
-    `<AvaliacaoFinanceira>` validado contra `/schemas/avaliacao_financeira.xsd`.
+    Web Service externo de cálculo de Score Financeiro para aplicações de finanças.
 
 servers:
+  # Added by API Auto Mocking Plugin
+  - description: SwaggerHub API Auto Mocking
+    url: https://virtserver.swaggerhub.com/fcep-0d9/score_financeiro_pub/2.0.0
   - url: /
     description: Servidor atual (usado automaticamente pelo Swagger UI)
   - url: http://127.0.0.1:5001
     description: Servidor local de desenvolvimento (app_scorefinancas)
+  - url: https://uri-briefing-lady-arrangements.trycloudflare.com/
+    description: Tunnel Clouflare
 
 paths:
   /health:
