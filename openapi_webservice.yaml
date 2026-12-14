@@ -203,42 +203,6 @@ components:
         Mensagem:
           type: string
 
-    Transacao:
-      type: object
-      required:
-        - Descricao
-        - Tipo
-        - Categoria
-        - Valor
-        - Data
-      xml:
-        name: Transacao
-      properties:
-        Descricao:
-          type: string
-        Tipo:
-          type: string
-          enum:
-            - receita
-            - despesa
-        Categoria:
-          type: string
-          enum:
-            - Saldo Inicial
-            - Alimentação
-            - Casa
-            - Lazer
-            - Salário
-            - Saúde
-            - Transportes
-            - Outros
-        Valor:
-          type: number
-          exclusiveMinimum: 0
-        Data:
-          type: string
-          format: date
-
     Transacoes:
       type: object
       required:
@@ -262,7 +226,40 @@ components:
         Transacao:
           type: array
           items:
-            $ref: '#/components/schemas/Transacao'
+            type: object
+            required:
+              - Descricao
+              - Tipo
+              - Categoria
+              - Valor
+              - Data
+            xml:
+              name: Transacao
+            properties:
+              Descricao:
+                type: string
+              Tipo:
+                type: string
+                enum:
+                  - receita
+                  - despesa
+              Categoria:
+                type: string
+                enum:
+                  - Saldo Inicial
+                  - Alimentação
+                  - Casa
+                  - Lazer
+                  - Salário
+                  - Saúde
+                  - Transportes
+                  - Outros
+              Valor:
+                type: number
+                exclusiveMinimum: 0
+              Data:
+                type: string
+                format: date
 
     AvaliacaoFinanceira:
       type: object
